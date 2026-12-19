@@ -1,0 +1,33 @@
+idf_component_register(
+    SRCS "main.c"
+         "launcher.c"
+         "launcher_nav.c"
+         "launcher_assets.c"
+         "app_page.c"
+         "app_fish.c"
+         "app_pomo.c"
+         "app_eat.c"
+         "app_token.c"
+         "app_weather.c"
+         "app_remind.c"
+         "app_cal.c"
+         "app_net.c"
+         "app_fonts.c"
+         "app_assets.c"
+         "app_store.c"
+         "fish_logic.c"
+         "pomo_logic.c"
+         "eat_logic.c"
+         "token_logic.c"
+         "info_logic.c"
+         "net.c"
+         "net_logic.c"
+         "net_blufi_security.c"
+         "pixel_num.c"
+         "sfx.c"
+         "sfx_synth.c"
+    INCLUDE_DIRS "."
+    EMBED_FILES "app_fonts_cjk.bin"   # 12/13/14/17 号字库的字形位图（tools/gen_fonts.py 生成）
+    REQUIRES bsp esp_timer esp_hw_support nvs_flash
+             bt esp_event esp_netif esp_wifi esp_http_client json mbedtls lwip
+)
