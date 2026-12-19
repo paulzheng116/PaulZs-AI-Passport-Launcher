@@ -2,13 +2,19 @@
 
 基于 [FoloToy AI Passport](https://gitee.com/FoloToy/ai-passport) 的 ESP32-C3 固件。首页按 ▼ 进入应用列表，长按 ▲ 返回。内置 Token 用量、吃什么、敲木鱼、番茄钟、天气、提醒事项和日历。公开版首页使用太阳图标和作者 GitHub 二维码，可通过 `tools/gen_launcher_assets.py` 自定义。
 
+<p align="center">
+  <img src="screenshots/apps.png" width="100%" alt="敲木鱼、番茄钟与吃什么">
+  <br>
+  <sub>敲木鱼、番茄钟与吃什么（固件界面预览）</sub>
+</p>
+
 ## 构建
 
 在 ESP-IDF 5.5.3 环境中，从仓库根目录执行 `idf.py set-target esp32c3` 和 `idf.py build`。目标设备为 8 MB Flash 的 AI Passport。详见[上游开发文档](docs/README.zh_CN.md)。
 
 ## Mac 数据服务
 
-在同一可信 Wi-Fi 内运行 `python3 tools/passport_bridge.py --city 深圳`，城市可替换。日历和提醒事项需要 macOS 授权。服务也供 [Paper S3](https://github.com/paulzheng116/papers3) 和 [Mosaico](https://github.com/paulzheng116/mosaico) 使用。
+在同一可信 Wi-Fi 内运行 `python3 tools/passport_bridge.py --city 深圳`，城市可替换。日历和提醒事项需要 macOS 授权。服务也供 [Paper S3](https://github.com/paulzheng116/PaulZs-PaperS3) 和 [Mosaico](https://github.com/paulzheng116/PaulZs-Mosaico) 使用。
 
 **隐私提醒** 局域网 HTTP 接口可以读取个人数据和修改提醒事项。不要在公共网络运行或将端口转发到公网。详见[服务说明](tools/passport_bridge.py)。
 
