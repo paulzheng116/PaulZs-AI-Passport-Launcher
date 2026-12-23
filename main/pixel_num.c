@@ -14,6 +14,7 @@ int pixel_num_glyph(char c) {
     case 'K': return 15;
     case '^': return 16;   // °
     case '-': return 17;
+    case '%': return 18;
     default:  return -1;
     }
 }

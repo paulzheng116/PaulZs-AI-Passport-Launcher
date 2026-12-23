@@ -38,7 +38,7 @@ void net_retry(void);        // 立即重连（清零退避）
 /* ---------- Mac 小服务 ---------- */
 
 typedef enum {
-    NET_RES_TOKEN = 0,   // token_data_t   /v1/token
+    NET_RES_TOKEN = 0,   // token_data_t   /v1/quota
     NET_RES_WEATHER,     // weather_data_t /v1/weather
     NET_RES_REMIND,      // remind_data_t  /v1/remind
     NET_RES_CAL,         // cal_data_t     /v1/cal
@@ -59,10 +59,3 @@ net_setup_t net_setup(net_res_t res);
 void net_remind_done(const char *id, bool done);
 // 每次同步结束返回值加一；*ok 是最近一次是否成功。
 uint32_t net_remind_sync(bool *ok);
-
-static inline void net_token_refresh(void) {
-    net_fetch(NET_RES_TOKEN);
-}
-static inline bridge_state_t net_token_get(token_data_t *data, bool *has_data, int64_t *fetched_ms) {
-    return net_get(NET_RES_TOKEN, data, sizeof *data, has_data, fetched_ms);
-}

@@ -44,6 +44,7 @@ static lv_obj_t *s_day_bar[WX_DAYS];
 static const char *const DAY_LABEL[WX_DAYS] = { "今天", "明天", "后天" };
 
 static int s_view;
+static bool s_auto;   // 正在进行的这次是定时自动刷新，不弹提示
 static bridge_state_t s_last_state = BRIDGE_IDLE;
 static int64_t s_drawn_ms = -1;
 
@@ -62,9 +63,6 @@ static lv_obj_t *weather_screen_create(void) {
     s_drawn_ms = -1;   // 新屏上还什么都没画
     s_scr = app_screen_create();
     s_content = app_box(s_scr, 0, 0, 240, 320, 0x000000);
-
-    s_city = app_text(s_content, &app_f12, APP_COL_MUT, 14, 42, APP_TEXT_LEFT, 150);
-    s_view_label = app_text(s_content, &app_f12, APP_COL_WEATHER, 226, 42, APP_TEXT_RIGHT, 70);
 
     s_now = app_box(s_content, 0, 0, 240, 300, 0x000000);
     s_icon = app_image_a8(s_now, NULL, 0, 0, APP_COL_WEATHER);
@@ -93,6 +91,9 @@ static lv_obj_t *weather_screen_create(void) {
         s_day_bar[i] = app_rbox(s_days, 150, y + 30, 46, 6, 3, APP_COL_WEATHER);
     }
 
+    // 放在 s_now / s_days 之后：那两块是不透明黑底，先建会被盖住。
+    s_city = app_text(s_content, &app_f12, APP_COL_MUT, 14, 42, APP_TEXT_LEFT, 150);
+    s_view_label = app_text(s_content, &app_f12, APP_COL_WEATHER, 226, 42, APP_TEXT_RIGHT, 70);
     s_hint = app_text(s_content, &app_f10, APP_COL_DIM, 120, 308, APP_TEXT_CENTER, 236);
     net_gate_create(&s_gate, s_scr, LAUNCHER_APP_WEATHER, NET_RES_WEATHER);
     return s_scr;
@@ -165,8 +166,12 @@ static void tick(lv_timer_t *t) {
     const bridge_state_t st = net_get(NET_RES_WEATHER, &data, sizeof data, &has, &fetched);
 
     if (!has && st == BRIDGE_IDLE && net_status().wifi == NET_WIFI_CONNECTED) net_fetch(NET_RES_WEATHER);
-    if (s_last_state == BRIDGE_BUSY && st == BRIDGE_OK) app_toast("天气已更新", APP_COL_FG);
+    if (s_last_state == BRIDGE_BUSY && st != BRIDGE_BUSY) {
+        if (st == BRIDGE_OK && !s_auto) app_toast("天气已更新", APP_COL_FG);
+        s_auto = false;
+    }
     s_last_state = st;
+    if (net_auto_refresh(NET_RES_WEATHER, st, has, fetched, STALE_MS)) s_auto = true;
 
     if (!net_gate_update(&s_gate, st, has)) return;
     if (has && fetched != s_drawn_ms) {

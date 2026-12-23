@@ -43,7 +43,7 @@ run_static_checks() {
         tests/test_launcher_nav.c main/launcher_nav.c \
         -o "${test_dir}/test_launcher_nav"
     "${test_dir}/test_launcher_nav"
-    for app_test in pixel_num fish_logic pomo_logic eat_logic sfx_synth net_logic token_logic info_logic; do
+    for app_test in pixel_num fish_logic pomo_logic eat_logic sfx_synth net_logic token_logic info_logic settings_logic; do
         "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
             "tests/test_${app_test}.c" "main/${app_test}.c" -lm \
             -o "${test_dir}/test_${app_test}"
@@ -89,6 +89,7 @@ run_static_checks() {
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_deep_sleep_contract.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_key_wake_contract.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_check_repo.py
+    PYTHONDONTWRITEBYTECODE=1 python3 tests/test_passport_bridge.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_verify_firmware.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_archive_firmware.py
     PYTHONDONTWRITEBYTECODE=1 python3 tests/test_install_passport_skills.py

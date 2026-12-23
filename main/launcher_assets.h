@@ -3,7 +3,7 @@
 
 #include "lvgl.h"
 
-#define LAUNCHER_APP_COUNT 7
+#define LAUNCHER_APP_COUNT 8
 #define LAUNCHER_APP_TOKEN 0
 #define LAUNCHER_APP_EAT 1
 #define LAUNCHER_APP_FISH 2
@@ -11,6 +11,7 @@
 #define LAUNCHER_APP_WEATHER 4
 #define LAUNCHER_APP_REMIND 5
 #define LAUNCHER_APP_CAL 6
+#define LAUNCHER_APP_SETTINGS 7
 #define LAUNCHER_LIST_TOP 32
 #define LAUNCHER_ROW_H 54
 #define LAUNCHER_CARD_X 10
@@ -42,6 +43,9 @@ extern const lv_image_dsc_t launcher_img_app_remind;
 extern const lv_image_dsc_t launcher_img_card_cal_0;
 extern const lv_image_dsc_t launcher_img_card_cal_1;
 extern const lv_image_dsc_t launcher_img_app_cal;
+extern const lv_image_dsc_t launcher_img_card_settings_0;
+extern const lv_image_dsc_t launcher_img_card_settings_1;
+extern const lv_image_dsc_t launcher_img_app_settings;
 
 // Indexed by app: card_*[i][selected], app placeholder art.
 extern const lv_image_dsc_t *const launcher_card_img[LAUNCHER_APP_COUNT][2];

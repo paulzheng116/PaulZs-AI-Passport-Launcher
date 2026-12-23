@@ -16,7 +16,7 @@
 #define APP_COL_S1 0x141416
 #define APP_COL_S3 0x30323a
 #define APP_COL_TOKEN 0xff71fa
-#define APP_COL_CODEX 0x8c3f89
+#define APP_COL_SETTINGS 0xb9bec7
 #define APP_COL_POMO 0xfe615c
 #define APP_COL_EAT 0xfce736
 #define APP_COL_FISH_TEXT 0xb97af0
@@ -117,6 +117,7 @@ extern const lv_image_dsc_t app_img_huge_M;
 extern const lv_image_dsc_t app_img_huge_K;
 extern const lv_image_dsc_t app_img_huge_deg;
 extern const lv_image_dsc_t app_img_huge_minus;
+extern const lv_image_dsc_t app_img_huge_percent;
 extern const lv_image_dsc_t app_img_wx_sun_6;
 extern const lv_image_dsc_t app_img_wx_partly_6;
 extern const lv_image_dsc_t app_img_wx_cloud_6;

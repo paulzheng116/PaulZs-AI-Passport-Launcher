@@ -77,9 +77,25 @@ const char *token_wday_label(int wday) {
     return L[((wday % 7) + 7) % 7];
 }
 
-size_t token_window_text(int32_t left_s, char *buf, size_t len) {
-    if (left_s < 0) left_s = 0;
-    return put(len, snprintf(buf, len, "%d:%02d", (int)(left_s / 3600), (int)(left_s % 3600 / 60)));
+size_t token_span_text(int hours, char *buf, size_t len) {
+    if (hours >= 24 && hours % 24 == 0) return put(len, snprintf(buf, len, "%d 天额度", hours / 24));
+    return put(len, snprintf(buf, len, "%d 小时额度", hours));
+}
+
+size_t token_reset_text(int32_t left_s, char *buf, size_t len) {
+    if (left_s <= 0) return put(len, snprintf(buf, len, "已到重置时间，等下次同步"));
+    const int min = (int)((left_s + 59) / 60);   // 往上取整：还剩几秒时不说「0 分钟后」
+    if (min < 60) return put(len, snprintf(buf, len, "%d 分钟后重置", min));
+    const int hour = min / 60;
+    if (hour < 24) return put(len, snprintf(buf, len, "%d 小时 %d 分后重置", hour, min % 60));
+    return put(len, snprintf(buf, len, "%d 天 %d 小时后重置", hour / 24, hour % 24));
+}
+
+size_t token_stale_text(int32_t age_s, char *buf, size_t len) {
+    if (age_s <= TOKEN_STALE_S) return 0;
+    if (age_s < 3600) return put(len, snprintf(buf, len, "额度是 %d 分钟前的", (int)(age_s / 60)));
+    if (age_s < 86400) return put(len, snprintf(buf, len, "额度是 %d 小时前的", (int)(age_s / 3600)));
+    return put(len, snprintf(buf, len, "额度是 %d 天前的", (int)(age_s / 86400)));
 }
 
 size_t token_sync_hint(int64_t ago_ms, char *buf, size_t len) {

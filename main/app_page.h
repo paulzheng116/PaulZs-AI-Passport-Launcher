@@ -18,7 +18,7 @@ typedef struct {
     lv_obj_t *(*create)(void);           // 创建应用屏，返回屏幕对象（常驻页开机调一次；lazy 页每次进入都调）
     void (*enter)(void);                 // 换屏动画开始前
     void (*input)(launcher_input_t in);  // 应用页内的按键
-    void (*leave)(void);                 // 离开应用页（返回列表 / 空闲回首页）
+    void (*leave)(void);                 // 离开应用页（返回列表）
     bool instant_ok;                     // 确定按下即响应（否则松手才算单击）
     bool (*back)(void);                  // 可选：长按 ▲ 时先回应用内的上一层，处理了返回 true
     // 进页面才建屏、离开后（换屏动画结束）删屏，省常驻内存。lazy 页不能在顶层放自己的东西，
@@ -33,11 +33,17 @@ extern const app_page_t app_token_page;
 extern const app_page_t app_weather_page;
 extern const app_page_t app_remind_page;
 extern const app_page_t app_cal_page;
+extern const app_page_t app_settings_page;
 
 // 敲木鱼的累计功德：开机时从存储恢复（在 create 之前调用）；有新敲击时 take_dirty 返回 true
 // 并给出要保存的值（持锁调用，写 flash 在锁外）。
 void app_fish_restore(uint32_t total);
 bool app_fish_take_dirty(uint32_t *total);
+
+// 设置（亮度 / 音量，百分比）：restore 在开机时用存储里的值恢复并立即生效，没存过的传 UINT32_MAX；
+// 有改动时 take_dirty 返回 true 并给出要保存的值（持锁调用，写 flash 在锁外）。
+void app_settings_restore(uint32_t bright, uint32_t volume);
+bool app_settings_take_dirty(uint32_t *bright, uint32_t *volume);
 
 /* ---------- 公共小工具（app_page.c） ---------- */
 int64_t app_now_ms(void);

@@ -32,3 +32,6 @@ void net_gate_leave(net_gate_t *g);
 bool net_offline_hint_show(lv_obj_t *hint, int64_t fetched_ms);
 // 应用里按 确定 刷新：联网就拉 res；断网就立即重连一次（这时拉数据只会白等几秒再报「没找到 Mac 小服务」）。
 void net_user_refresh(net_res_t res);
+// 页面一直开着（放桌上看）时，在 tick 里调用：联网且离上次拉取超过 every_ms 就再拉一次，拉了返回 true。
+// st / has_data / fetched_ms 是 net_peek / net_get 刚给的值。拉失败了也等 every_ms 再试。
+bool net_auto_refresh(net_res_t res, bridge_state_t st, bool has_data, int64_t fetched_ms, int64_t every_ms);

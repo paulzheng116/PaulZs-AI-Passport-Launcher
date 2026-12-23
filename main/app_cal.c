@@ -13,6 +13,7 @@
 
 #define TICK_MS    200
 #define STALE_MS   (60 * 1000)   // 进页面时数据超过 1 分钟就自动刷新
+#define AUTO_MS    (3 * 60 * 1000)   // 页面一直开着时多久自动更新一次
 #define LIST_TOP   128
 #define LIST_H     152
 #define ROW_H      38
@@ -255,6 +256,7 @@ static void tick(lv_timer_t *t) {
 
     if (!has && st == BRIDGE_IDLE && net_status().wifi == NET_WIFI_CONNECTED) net_fetch(NET_RES_CAL);
     s_last_state = st;
+    net_auto_refresh(NET_RES_CAL, st, has, fetched, AUTO_MS);
 
     if (!net_gate_update(&s_gate, st, has)) {
         app_show(s_detail, false);

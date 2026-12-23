@@ -99,7 +99,7 @@ static weather_data_t s_weather;
 static remind_data_t s_remind;
 static cal_data_t s_cal;
 static res_t s_res[NET_RES_COUNT] = {
-    [NET_RES_TOKEN] = { "/v1/token", parse_token, sizeof s_token, &s_token },
+    [NET_RES_TOKEN] = { "/v1/quota", parse_token, sizeof s_token, &s_token },
     [NET_RES_WEATHER] = { "/v1/weather", parse_weather, sizeof s_weather, &s_weather },
     [NET_RES_REMIND] = { "/v1/remind", parse_remind, sizeof s_remind, &s_remind },
     [NET_RES_CAL] = { "/v1/cal", parse_cal, sizeof s_cal, &s_cal },
@@ -667,11 +667,6 @@ static double num_or(const cJSON *o, const char *key, double fallback) {
     return cJSON_IsNumber(v) ? v->valuedouble : fallback;
 }
 
-static uint64_t count_of(const cJSON *o, const char *key) {
-    const double v = num_or(o, key, 0);
-    return v > 0 ? (uint64_t)v : 0;
-}
-
 static int16_t int16_of(const cJSON *v) {
     if (!cJSON_IsNumber(v)) return 0;
     const double d = v->valuedouble;
@@ -683,33 +678,49 @@ static void str_of(const cJSON *o, const char *key, char *dst, size_t size) {
     info_copy_utf8(dst, size, cJSON_IsString(v) ? v->valuestring : "");
 }
 
+static bool arr_u64(const cJSON *a, int n, uint64_t *out) {
+    if (cJSON_GetArraySize(a) != n) return false;
+    for (int i = 0; i < n; i++) {
+        const cJSON *v = cJSON_GetArrayItem(a, i);
+        out[i] = cJSON_IsNumber(v) && v->valuedouble > 0 ? (uint64_t)v->valuedouble : 0;
+    }
+    return true;
+}
+
+// {"today_wday", "agents": [{"id", "name", "plan", "age_s", "win": [{"hours", "left", "reset_s"} | null x3],
+//  "tok": [x3] | null, "days": [x7] | null, "cost": [x3] | null}]}
 static bool parse_token(const cJSON *j, void *dst) {
     token_data_t *out = dst;
-    const cJSON *views = cJSON_GetObjectItemCaseSensitive(j, "views");
-    const cJSON *days = cJSON_GetObjectItemCaseSensitive(j, "days");
-    bool ok = cJSON_GetArraySize(views) == TOKEN_VIEWS && cJSON_GetArraySize(days) == TOKEN_DAYS;
-    for (int i = 0; ok && i < TOKEN_VIEWS; i++) {
-        const cJSON *v = cJSON_GetArrayItem(views, i);
-        out->views[i].total = count_of(v, "total");
-        out->views[i].claude = count_of(v, "claude");
-        out->views[i].codex = count_of(v, "codex");
-        const cJSON *cost = cJSON_GetObjectItemCaseSensitive(v, "cost");
-        out->views[i].has_cost = cJSON_IsNumber(cost) && cost->valuedouble >= 0;
-        out->views[i].cost = out->views[i].has_cost ? cost->valuedouble : 0;
+    const cJSON *agents = cJSON_GetObjectItemCaseSensitive(j, "agents");
+    if (cJSON_GetArraySize(agents) == 0) return false;
+    out->today_wday = (uint8_t)(((int)num_or(j, "today_wday", 0) % 7 + 7) % 7);
+    const cJSON *a;
+    cJSON_ArrayForEach(a, agents) {
+        if (out->count >= TOKEN_AGENT_MAX) break;
+        token_agent_t *t = &out->agents[out->count++];
+        str_of(a, "id", t->id, sizeof t->id);
+        str_of(a, "name", t->name, sizeof t->name);
+        str_of(a, "plan", t->plan, sizeof t->plan);
+        t->age_s = (int32_t)num_or(a, "age_s", -1);
+        const cJSON *win = cJSON_GetObjectItemCaseSensitive(a, "win");
+        const cJSON *cost = cJSON_GetObjectItemCaseSensitive(a, "cost");
+        for (int i = 0; i < TOKEN_PERIODS; i++) {
+            const cJSON *w = cJSON_GetArrayItem(win, i);
+            token_quota_t *q = &t->quota[i];
+            q->has = cJSON_IsObject(w);
+            const double left = num_or(w, "left", -1);
+            q->known = left >= 0;
+            q->left = (uint8_t)(left < 0 ? 0 : left > 100 ? 100 : left);
+            q->hours = (uint16_t)num_or(w, "hours", 0);
+            q->reset_s = (int32_t)num_or(w, "reset_s", -1);
+            const cJSON *c = cJSON_GetArrayItem(cost, i);
+            t->cost[i] = cJSON_IsNumber(c) ? (float)c->valuedouble : -1;
+        }
+        t->has_cost = cJSON_IsArray(cost);
+        t->has_tokens = arr_u64(cJSON_GetObjectItemCaseSensitive(a, "tok"), TOKEN_PERIODS, t->tokens) &&
+                        arr_u64(cJSON_GetObjectItemCaseSensitive(a, "days"), TOKEN_DAYS, t->days);
     }
-    for (int i = 0; ok && i < TOKEN_DAYS; i++) {
-        const cJSON *d = cJSON_GetArrayItem(days, i);
-        out->days[i] = cJSON_IsNumber(d) && d->valuedouble > 0 ? (uint64_t)d->valuedouble : 0;
-    }
-    out->today_wday = ((int)num_or(j, "today_wday", 0) % 7 + 7) % 7;
-    const cJSON *w = cJSON_GetObjectItemCaseSensitive(j, "window");
-    if (cJSON_IsObject(w)) {
-        out->has_window = true;
-        out->window_left_s = (int32_t)num_or(w, "left_s", 0);
-        float f = (float)num_or(w, "frac", 0);
-        out->window_frac = f < 0 ? 0 : f > 1 ? 1 : f;
-    }
-    return ok;
+    return true;
 }
 
 // {"city", "now", "feel", "hi", "lo", "hum", "code", "hour0", "hours": [[code, temp] x6], "days": [[code, lo, hi] x3]}

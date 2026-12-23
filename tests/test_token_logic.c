@@ -54,10 +54,30 @@ int main(void) {
     CHECK(strcmp(token_wday_label(0), "日") == 0 && strcmp(token_wday_label(6), "六") == 0);
 
     char buf[48];
-    token_window_text(2 * 3600 + 13 * 60 + 59, buf, sizeof buf);
-    CHECK(strcmp(buf, "2:13") == 0);
-    token_window_text(-5, buf, sizeof buf);
-    CHECK(strcmp(buf, "0:00") == 0);
+    token_span_text(5, buf, sizeof buf);
+    CHECK(strcmp(buf, "5 小时额度") == 0);
+    token_span_text(168, buf, sizeof buf);
+    CHECK(strcmp(buf, "7 天额度") == 0);
+    token_span_text(36, buf, sizeof buf);
+    CHECK(strcmp(buf, "36 小时额度") == 0);
+
+    token_reset_text(47 * 60, buf, sizeof buf);
+    CHECK(strcmp(buf, "47 分钟后重置") == 0);
+    token_reset_text(5, buf, sizeof buf);
+    CHECK(strcmp(buf, "1 分钟后重置") == 0);
+    token_reset_text(59 * 60 + 1, buf, sizeof buf);
+    CHECK(strcmp(buf, "1 小时 0 分后重置") == 0);
+    token_reset_text(3 * 86400 + 20 * 3600 + 30, buf, sizeof buf);
+    CHECK(strcmp(buf, "3 天 20 小时后重置") == 0);
+    token_reset_text(0, buf, sizeof buf);
+    CHECK(strcmp(buf, "已到重置时间，等下次同步") == 0);
+
+    strcpy(buf, "keep");
+    CHECK(token_stale_text(TOKEN_STALE_S, buf, sizeof buf) == 0 && strcmp(buf, "keep") == 0);
+    CHECK(token_stale_text(-1, buf, sizeof buf) == 0);
+    CHECK(token_stale_text(40 * 60, buf, sizeof buf) > 0 && strcmp(buf, "额度是 40 分钟前的") == 0);
+    CHECK(token_stale_text(7300, buf, sizeof buf) > 0 && strcmp(buf, "额度是 2 小时前的") == 0);
+    CHECK(token_stale_text(26 * 86400, buf, sizeof buf) > 0 && strcmp(buf, "额度是 26 天前的") == 0);
 
     token_sync_hint(59999, buf, sizeof buf);
     CHECK(strcmp(buf, "刚刚同步 · 确定刷新") == 0);

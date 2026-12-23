@@ -10,6 +10,7 @@
     设备据此找到 Mac 的地址，不用手填 IP；收不到广播的设备用 --notify MAC@IP 单独再发一份；
   * 在 47822 端口提供 HTTP 接口，设备按「确定」刷新时来拉：
       GET  /v1/token        Token 用量（格式见 token_payload()）
+      GET  /v1/quota        每个 Agent 的套餐额度和 Token 用量（格式见 Usage.quota_payload()）
       GET  /v1/weather      天气（格式见 Weather.payload()）
       GET  /v1/remind       今天的提醒事项
       POST /v1/remind/done  {"id", "done"}：把一条提醒标成完成 / 未完成，写回「提醒事项」
@@ -27,6 +28,10 @@ Token 用量从本机日志汇总，只统计数字，不读、不发送对话�
   * Codex：~/.codex/sessions/**/*.jsonl 里 token_count 事件的累计值之差（输入含读缓存 + 输出）。
 「今天 / 本周 / 本月」按 Mac 的本地时间切分，本周从周一开始。5 小时窗口按 Claude Code 的
 规则估算：从窗口里第一条消息所在的整点开始算 5 小时。
+
+套餐额度（5 小时 / 7 天还剩百分之几、多久后重置）读的是 Mac 应用 Tiny Usage 存在本机的快照：
+~/Library/Application Support/Tiny Usage/<agent>_snapshot.json。只取百分比、重置时间和套餐名，
+快照里的邮箱、账号 ID 不读出来也不发给设备；这里不碰任何登录凭证。没装 Tiny Usage 就只有 Token 用量。
 
 费用默认不算：没有可靠的价格来源就不显示。想显示的话，写一个价格文件（美元 / 百万 token）：
 
@@ -76,6 +81,7 @@ BEACON_EVERY_S = 3
 ARP_EVERY_S = 30           # --notify 的设备多久按 MAC 重查一次 IP
 WINDOW_S = 5 * 3600
 CACHE_S = 10               # 两次请求间隔很短时直接用上次的结果
+QUOTA_DIR = Path.home() / "Library" / "Application Support" / "Tiny Usage"
 DEFAULT_PRICING = Path.home() / ".config" / "passport-bridge" / "pricing.json"
 DEFAULT_WEREAD_KEY = Path.home() / ".config" / "passport-bridge" / "weread_key"
 WEATHER_CACHE_S = 600      # 天气 10 分钟拉一次
@@ -102,6 +108,8 @@ EVENTKIT_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 
 # 一条用量：(时间戳, 来源, 模型, 输入, 输出, 写缓存, 读缓存)
 CLAUDE, CODEX = "claude", "codex"
+# /v1/quota 里的 Agent，按设备上切换的顺序；前两个有本机日志，总是给，其余有额度快照才给
+AGENTS = [(CLAUDE, "Claude"), (CODEX, "Codex"), ("antigravity", "Antigravity"), ("cursor", "Cursor")]
 
 
 def total(rec):
@@ -139,11 +147,44 @@ class Tail:
         return lines
 
 
+def quota_windows(snap, now):
+    """Tiny Usage 的一份快照 → [日, 周, 月] 三档额度；套餐没有这一档就是 None。
+
+    每档 = {"hours": 窗口长度, "left": 还剩百分之几, "reset_s": 多少秒后重置（没给就是 null）}。
+    窗口按长度归档：一天以内算「日」，八天以内算「周」，更长算「月」。过了重置时间的百分比已经作废，left 给 null。"""
+    out = [None, None, None]
+    for kind, default_s in (("session", WINDOW_S), ("weekly", 7 * 86400)):
+        left = snap.get(f"{kind}RemainingPercent")
+        if not isinstance(left, (int, float)) or isinstance(left, bool):
+            continue
+        span = snap.get(f"{kind}WindowSeconds") or default_s
+        reset = snap.get(f"{kind}ResetAt")
+        reset_s = int(parse_ts(reset) - now) if reset else None
+        expired = reset_s is not None and reset_s <= 0
+        out[0 if span <= 86400 else 1 if span <= 8 * 86400 else 2] = {
+            "hours": round(span / 3600),
+            "left": None if expired else min(max(jsround(left), 0), 100),
+            "reset_s": None if expired else reset_s,
+        }
+    return out
+
+
+def read_quota(quota_dir, agent, now):
+    """{"plan", "age_s"（快照多久前存的）, "win"}；没有快照或读不懂就是 None。"""
+    try:
+        snap = json.loads((quota_dir / f"{agent}_snapshot.json").read_text(encoding="utf-8"))
+        return {"plan": short(snap.get("plan"), 12), "age_s": max(int(now - parse_ts(snap["savedAt"])), 0),
+                "win": quota_windows(snap, now)}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 class Usage:
-    def __init__(self, claude_dirs, codex_dir, pricing):
+    def __init__(self, claude_dirs, codex_dir, pricing, quota_dir=QUOTA_DIR):
         self.claude_dirs = claude_dirs
         self.codex_dir = codex_dir
         self.pricing = pricing
+        self.quota_dir = quota_dir
         self.tails = {}
         self.claude = {}                # 去重键 -> 记录
         self.codex = []
@@ -280,6 +321,35 @@ class Usage:
                            "today_wday": (today.weekday() + 1) % 7, "window": self._window(now)}
             self.cached_at = now
             return self.cached
+
+    def quota_payload(self):
+        """{"v": 1, "today_wday": 0..6（0 = 周日）, "agents": [{"id", "name", "plan", "age_s", "win", "tok", "days", "cost"}]}。
+
+        win = [日, 周, 月] 的额度（见 quota_windows()），age_s 是额度快照的年龄，没有快照时 win 全是 null、age_s 是 null；
+        tok = [今天, 本周, 本月] 的 token 数，days = 近 7 天（最后是今天），本机没有日志的 Agent 两个都是 null；
+        cost = 三个时段的费用（美元，没配价格时是 null）。"""
+        with self.lock:
+            now = time.time()
+            today = dt.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+            starts = [d.timestamp() for d in (today, today - dt.timedelta(days=today.weekday()), today.replace(day=1))]
+            edges = [(today - dt.timedelta(days=6 - i)).timestamp() for i in range(7)] + [float("inf")]
+            self.refresh(min(starts + edges))
+            agents = []
+            for aid, name in AGENTS:
+                quota = read_quota(self.quota_dir, aid, now)
+                recs = {CLAUDE: self.claude.values(), CODEX: self.codex}.get(aid)
+                if quota is None and recs is None:
+                    continue
+                agent = {"id": aid, "name": name, "plan": "", "age_s": None, "win": [None] * 3,
+                         "tok": None, "days": None, "cost": None}
+                agent.update(quota or {})
+                if recs is not None:
+                    sel = [[r for r in recs if r[0] >= s] for s in starts]
+                    agent["tok"] = [sum(total(r) for r in rs) for rs in sel]
+                    agent["days"] = [sum(total(r) for r in recs if edges[i] <= r[0] < edges[i + 1]) for i in range(7)]
+                    agent["cost"] = [self._cost(rs) for rs in sel] if self.pricing else None
+                agents.append(agent)
+            return {"v": 1, "today_wday": (today.weekday() + 1) % 7, "agents": agents}
 
 
 def jsround(v):
@@ -730,6 +800,8 @@ def make_handler(usage, weather, eventkit, weread):
                 except Exception as e:  # 日志格式变了也不至于让服务挂掉
                     print(f"token 汇总失败: {e!r}", file=sys.stderr)
                     self._json(500, {"error": "token"})
+            elif self.path == "/v1/quota":
+                self._safe(usage.quota_payload)
             elif self.path == "/v1/weather":
                 self._safe(weather.payload)
             elif self.path == "/v1/remind":

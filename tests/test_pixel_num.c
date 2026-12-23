@@ -19,7 +19,7 @@ int main(void) {
     CHECK(pixel_num_glyph('0') == 0 && pixel_num_glyph('9') == 9);
     CHECK(pixel_num_glyph(',') == 10 && pixel_num_glyph(':') == 11 && pixel_num_glyph('x') == 12);
     CHECK(pixel_num_glyph('.') == 13 && pixel_num_glyph('M') == 14 && pixel_num_glyph('K') == 15);
-    CHECK(pixel_num_glyph('^') == 16 && pixel_num_glyph('-') == 17);
+    CHECK(pixel_num_glyph('^') == 16 && pixel_num_glyph('-') == 17 && pixel_num_glyph('%') == 18);
     CHECK(pixel_num_glyph('a') == -1);
     // Token "2.84M" at 6x like the sim's pnum(v.total, 120, 84, 6): 5+1+5+5+5 + 4 = 25 cols → 120 - 75 = 45.
     CHECK(pixel_num_layout("2.84M", PIXEL_F5, 6, 120, PIXEL_ALIGN_CENTER, xs, 12) == 5);

@@ -11,7 +11,7 @@
 typedef enum { PIXEL_F5 = 0, PIXEL_F3 } pixel_font_t;
 typedef enum { PIXEL_ALIGN_LEFT = 0, PIXEL_ALIGN_CENTER, PIXEL_ALIGN_RIGHT } pixel_align_t;
 
-#define PIXEL_GLYPHS 18   // '0'..'9', ',', ':', '×'(写作 'x'), '.', 'M', 'K', '°'(写作 '^'), '-'
+#define PIXEL_GLYPHS 19   // '0'..'9', ',', ':', '×'(写作 'x'), '.', 'M', 'K', '°'(写作 '^'), '-', '%'(只有 F5)
 
 // 字符 → 字形下标；不支持的字符返回 -1。
 int pixel_num_glyph(char c);

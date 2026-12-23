@@ -65,8 +65,8 @@ EAT_SEL = (20, 140, 200, 40)
 EAT_CHIP_CY, EAT_LINE_CY = 42, 276
 EAT_BIG_H, EAT_SMALL_H = 28, 22
 
-GLYPHS = "0123456789,:x.MK^-"   # index order shared with main/pixel_num.c ('^' is °)
-GLYPH_KEY = {",": "comma", ":": "colon", "x": "times", ".": "dot", "^": "deg", "-": "minus"}
+GLYPHS = "0123456789,:x.MK^-%"   # index order shared with main/pixel_num.c ('^' is °)
+GLYPH_KEY = {",": "comma", ":": "colon", "x": "times", ".": "dot", "^": "deg", "-": "minus", "%": "percent"}
 
 # 天气 / 提醒事项的像素图标（照模拟页 PX；sun 即天气应用图标）
 WX_KINDS = ["sun", "partly", "cloud", "rain"]   # order of wx_kind_t in main/info_logic.h
@@ -305,7 +305,7 @@ def main():
         ("APP_COL_S2", hexcol(C["s2"])), ("APP_COL_INK", hexcol(C["ink"])),
         ("APP_COL_GREEN", hexcol(L.GREEN)), ("APP_COL_YELLOW", hexcol(L.YELLOW)),
         ("APP_COL_S1", hexcol(C["s1"])), ("APP_COL_S3", hexcol(C["s3"])),
-        ("APP_COL_TOKEN", hexcol(APP_COL["token"])), ("APP_COL_CODEX", "0x8c3f89"),
+        ("APP_COL_TOKEN", hexcol(APP_COL["token"])), ("APP_COL_SETTINGS", hexcol(APP_COL["settings"])),
         ("APP_COL_POMO", hexcol(POMO)), ("APP_COL_EAT", hexcol(EAT)), ("APP_COL_FISH_TEXT", hexcol(FISH_TEXT)),
         ("APP_COL_WEATHER", hexcol(APP_COL["weather"])), ("APP_COL_REMIND", hexcol(APP_COL["remind"])),
         ("APP_COL_CAL", hexcol(APP_COL["cal"])), ("APP_COL_CAL_TEXT", "0x8792f8"),   # tcolor('cal')
@@ -318,7 +318,7 @@ def main():
     tables.append(glyph_set(images, "big", L.F5, 5, C["fg"], "0123456789,:"))
     tables.append(glyph_set(images, "combo", L.F5, 3, FISH_TEXT, "0123456789x"))
     tables.append(glyph_set(images, "pill", L.F3, 2, None, "0123456789:.^-", a8=True))   # 状态栏时钟 / 小数字
-    tables.append(glyph_set(images, "huge", L.F5, 6, None, "0123456789,.MK^-", a8=True))  # Token / 天气大数字
+    tables.append(glyph_set(images, "huge", L.F5, 6, None, "0123456789,.MK^-%", a8=True))  # Token / 天气大数字
 
     # 天气图标（大 ×6、三天 ×3、逐小时 ×2）和提醒勾选框（×2），A8，颜色由代码给
     def px_a8(rows, s):

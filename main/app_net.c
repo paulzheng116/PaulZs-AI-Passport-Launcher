@@ -160,3 +160,15 @@ void net_user_refresh(net_res_t res) {
     if (net_status().wifi == NET_WIFI_CONNECTED) net_fetch(res);
     else net_retry();
 }
+
+bool net_auto_refresh(net_res_t res, bridge_state_t st, bool has_data, int64_t fetched_ms, int64_t every_ms) {
+    static int64_t tried[NET_RES_COUNT];
+    if (st == BRIDGE_IDLE || st == BRIDGE_BUSY || net_status().wifi != NET_WIFI_CONNECTED) return false;
+    const int64_t now = app_now_ms();
+    if (has_data && fetched_ms > tried[res]) tried[res] = fetched_ms;
+    if (tried[res] == 0) tried[res] = now;   // 开机后第一次就没拉到：从现在起算
+    if (now - tried[res] < every_ms) return false;
+    tried[res] = now;
+    net_fetch(res);
+    return true;
+}

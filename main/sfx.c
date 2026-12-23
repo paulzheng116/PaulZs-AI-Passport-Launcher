@@ -9,20 +9,27 @@
 
 static const char *TAG = "sfx";
 
-#define SFX_VOLUME  70
 #define CHUNK       SFX_RESYNC  // 16 ms @ 16 kHz：两块之间检查是否有新音效
 // 最多比估算的播放位置超前写 2 块：I2S DMA 本身能缓冲 90 ms，全写满的话连敲时新音效
 // 要等旧的放完才响；限住超前量，打断就只滞后几十毫秒。
 #define AHEAD       (2 * CHUNK)
 
 static TaskHandle_t s_task;
+static volatile uint8_t s_volume = 70;
 
 static void sfx_task(void *arg) {
     (void)arg;
     static int16_t chunk[CHUNK];
     uint32_t id, next;
+    int applied = -1;
     for (;;) {
         xTaskNotifyWait(0, UINT32_MAX, &id, portMAX_DELAY);
+        const uint8_t volume = s_volume;
+        if (volume == 0) continue;
+        if (volume != applied) {
+            bsp_audio_set_volume(volume);
+            applied = volume;
+        }
         const int64_t t0 = esp_timer_get_time();
         int64_t written = 0;  // 这一串连续播放里已写出的采样数
         size_t pos = 0;
@@ -58,13 +65,16 @@ esp_err_t sfx_init(void) {
         ESP_LOGW(TAG, "音频不可用,静音运行: %s", esp_err_to_name(err));
         return err;
     }
-    bsp_audio_set_volume(SFX_VOLUME);
     if (xTaskCreate(sfx_task, "sfx", 3072, NULL, 6, &s_task) != pdPASS) {
         s_task = NULL;
         ESP_LOGW(TAG, "音频任务创建失败,静音运行");
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
+}
+
+void sfx_set_volume(uint8_t percent) {
+    s_volume = percent;
 }
 
 void sfx_play(sfx_id_t id) {

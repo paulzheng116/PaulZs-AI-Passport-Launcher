@@ -16,60 +16,48 @@ static int s_failures;
 
 static void test_home_to_list_and_back(void) {
     launcher_nav_t nav;
-    launcher_nav_init(&nav, 7, 0);
-    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_UP, 1).effect == LAUNCHER_FX_NONE);
+    launcher_nav_init(&nav, 7);
+    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_UP).effect == LAUNCHER_FX_NONE);
     CHECK(nav.screen == LAUNCHER_HOME);
 
-    launcher_step_t s = launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 2);
+    launcher_step_t s = launcher_nav_input(&nav, LAUNCHER_IN_DOWN);
     CHECK(s.effect == LAUNCHER_FX_GO && s.from == LAUNCHER_HOME);
     CHECK(nav.screen == LAUNCHER_LIST && nav.selected == 0);
 
-    s = launcher_nav_input(&nav, LAUNCHER_IN_UP, 3);  // ▲ on the first row → home
-    CHECK(s.effect == LAUNCHER_FX_GO && s.from == LAUNCHER_LIST && nav.screen == LAUNCHER_HOME);
+    s = launcher_nav_input(&nav, LAUNCHER_IN_UP);  // ▲ on the first row stays: only long ▲ locks
+    CHECK(s.effect == LAUNCHER_FX_NONE && nav.screen == LAUNCHER_LIST && nav.selected == 0);
 
-    s = launcher_nav_input(&nav, LAUNCHER_IN_OK, 4);
-    CHECK(s.effect == LAUNCHER_FX_GO && nav.screen == LAUNCHER_LIST);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK, 5);
+    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK);
     CHECK(s.effect == LAUNCHER_FX_GO && nav.screen == LAUNCHER_HOME);
 }
 
 static void test_list_selection_clamps(void) {
     launcher_nav_t nav;
-    launcher_nav_init(&nav, 3, 0);
-    launcher_nav_input(&nav, LAUNCHER_IN_OK, 0);
-    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0).effect == LAUNCHER_FX_SELECT);
-    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0).effect == LAUNCHER_FX_SELECT);
+    launcher_nav_init(&nav, 3);
+    launcher_nav_input(&nav, LAUNCHER_IN_OK);
+    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_DOWN).effect == LAUNCHER_FX_SELECT);
+    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_DOWN).effect == LAUNCHER_FX_SELECT);
     CHECK(nav.selected == 2);
-    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0).effect == LAUNCHER_FX_NONE);
+    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_DOWN).effect == LAUNCHER_FX_NONE);
     CHECK(nav.selected == 2);
-    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_UP, 0).effect == LAUNCHER_FX_SELECT);
+    CHECK(launcher_nav_input(&nav, LAUNCHER_IN_UP).effect == LAUNCHER_FX_SELECT);
     CHECK(nav.selected == 1 && nav.screen == LAUNCHER_LIST);
 }
 
 static void test_app_page_forwards_keys_and_leaves_on_long_ok(void) {
     launcher_nav_t nav;
-    launcher_nav_init(&nav, 7, 0);
-    launcher_nav_input(&nav, LAUNCHER_IN_OK, 0);
-    launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0);
-    launcher_step_t s = launcher_nav_input(&nav, LAUNCHER_IN_OK, 0);
+    launcher_nav_init(&nav, 7);
+    launcher_nav_input(&nav, LAUNCHER_IN_OK);
+    launcher_nav_input(&nav, LAUNCHER_IN_DOWN);
+    launcher_step_t s = launcher_nav_input(&nav, LAUNCHER_IN_OK);
     CHECK(s.effect == LAUNCHER_FX_GO && s.from == LAUNCHER_LIST && nav.screen == LAUNCHER_APP);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_UP, 0);
+    s = launcher_nav_input(&nav, LAUNCHER_IN_UP);
     CHECK(s.effect == LAUNCHER_FX_APP && s.input == LAUNCHER_IN_UP && nav.screen == LAUNCHER_APP);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_OK, 0);
+    s = launcher_nav_input(&nav, LAUNCHER_IN_OK);
     CHECK(s.effect == LAUNCHER_FX_APP && s.input == LAUNCHER_IN_OK && nav.screen == LAUNCHER_APP);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK, 0);
+    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK);
     CHECK(s.effect == LAUNCHER_FX_GO && s.from == LAUNCHER_APP && nav.screen == LAUNCHER_LIST);
     CHECK(nav.selected == 1);  // returning keeps the row
-}
-
-static void test_idle_returns_home(void) {
-    launcher_nav_t nav;
-    launcher_nav_init(&nav, 7, 0);
-    CHECK(launcher_nav_idle(&nav, 100000, 60000).effect == LAUNCHER_FX_NONE);  // already home
-    launcher_nav_input(&nav, LAUNCHER_IN_OK, 1000);
-    CHECK(launcher_nav_idle(&nav, 60999, 60000).effect == LAUNCHER_FX_NONE);
-    launcher_step_t s = launcher_nav_idle(&nav, 61000, 60000);
-    CHECK(s.effect == LAUNCHER_FX_GO && s.from == LAUNCHER_LIST && nav.screen == LAUNCHER_HOME);
 }
 
 static void test_list_scroll(void) {
@@ -79,6 +67,7 @@ static void test_list_scroll(void) {
     CHECK(launcher_list_scroll(3, 7, 54, 32, 320) == 54);
     CHECK(launcher_list_scroll(6, 7, 54, 32, 320) == 98);  // last row stays fully visible
     CHECK(launcher_list_scroll(1, 3, 54, 32, 320) == 0);   // short list never scrolls
+    CHECK(launcher_list_scroll(7, 8, 54, 32, 320) == 152);  // with 设置 as the 8th row
 }
 
 static void test_keymap(void) {
@@ -122,24 +111,24 @@ static void test_keymap(void) {
 
 static void test_step_sounds(void) {
     launcher_nav_t nav;
-    launcher_nav_init(&nav, 7, 0);
-    launcher_step_t s = launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0);   // home → list
+    launcher_nav_init(&nav, 7);
+    launcher_step_t s = launcher_nav_input(&nav, LAUNCHER_IN_DOWN);   // home → list
     CHECK(launcher_step_sound(&nav, s) == LAUNCHER_SND_MOVE);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0);                   // select next
+    s = launcher_nav_input(&nav, LAUNCHER_IN_DOWN);                   // select next
     CHECK(launcher_step_sound(&nav, s) == LAUNCHER_SND_MOVE);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_OK, 0);                     // list → app
+    s = launcher_nav_input(&nav, LAUNCHER_IN_OK);                     // list → app
     CHECK(launcher_step_sound(&nav, s) == LAUNCHER_SND_OK);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_OK, 0);                     // key inside the app
+    s = launcher_nav_input(&nav, LAUNCHER_IN_OK);                     // key inside the app
     CHECK(s.effect == LAUNCHER_FX_APP && launcher_step_sound(&nav, s) == LAUNCHER_SND_NONE);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK, 0);                // app → list
+    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK);                // app → list
     CHECK(launcher_step_sound(&nav, s) == LAUNCHER_SND_BACK);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK, 0);                // list → home
+    s = launcher_nav_input(&nav, LAUNCHER_IN_BACK);                // list → home
     CHECK(launcher_step_sound(&nav, s) == LAUNCHER_SND_BACK);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_UP, 0);                     // nothing happens on home
+    s = launcher_nav_input(&nav, LAUNCHER_IN_UP);                     // nothing happens on home
     CHECK(launcher_step_sound(&nav, s) == LAUNCHER_SND_NONE);
-    launcher_nav_input(&nav, LAUNCHER_IN_DOWN, 0);
-    s = launcher_nav_input(&nav, LAUNCHER_IN_UP, 0);                     // up at the first row → home
-    CHECK(nav.screen == LAUNCHER_HOME && launcher_step_sound(&nav, s) == LAUNCHER_SND_BACK);
+    launcher_nav_input(&nav, LAUNCHER_IN_DOWN);
+    s = launcher_nav_input(&nav, LAUNCHER_IN_UP);                     // up at the first row: silent, stays
+    CHECK(nav.screen == LAUNCHER_LIST && launcher_step_sound(&nav, s) == LAUNCHER_SND_NONE);
 }
 
 int main(void) {
@@ -147,7 +136,6 @@ int main(void) {
     test_home_to_list_and_back();
     test_list_selection_clamps();
     test_app_page_forwards_keys_and_leaves_on_long_ok();
-    test_idle_returns_home();
     test_list_scroll();
     test_keymap();
     if (s_failures) {

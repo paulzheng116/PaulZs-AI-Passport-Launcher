@@ -1,8 +1,7 @@
-// main/main.c —— AI Passport Launcher：首页（像素头像 + GitHub 二维码）→ 7 个应用的列表，
-// 已做好敲木鱼 / 番茄钟 / 吃什么（离线）和 Token 用量（联网，数据来自 Mac 小服务），其余应用为占位页。
+// main/main.c —— AI Passport Launcher：首页（像素太阳 + GitHub 二维码）→ 应用列表 → 应用页。
 //
 // 按键与换屏规则见 launcher_nav.h；界面见 launcher.c / app_*.c。按键回调只入队，导航和
-// LVGL 操作都在 launcher_input 任务里完成（持 bsp_lvgl_lock()）；写 flash（累计功德）也在
+// LVGL 操作都在 launcher_input 任务里完成（持 bsp_lvgl_lock()）；写 flash（累计功德、设置）也在
 // 这个任务里、锁外进行；音效在独立音频任务里合成播放。
 #include "bsp_i2c.h"
 #include "bsp_display.h"
@@ -28,10 +27,11 @@
 static const char *TAG = "launcher";
 
 #define INPUT_QUEUE_DEPTH 8
-#define IDLE_HOME_MS      (60 * 1000)   // 非首页空闲 60 s 回首页（同模拟页）
-#define IDLE_POLL_MS      1000
+#define SAVE_AFTER_MS     1000          // 按键停下多久后写 flash
 #define LVGL_LOCK_MS      2000
 #define KEY_FISH_TOTAL    "fish_total"
+#define KEY_BRIGHT        "bright"
+#define KEY_VOLUME        "volume"
 
 typedef struct {
     bsp_btn_t btn;
@@ -43,10 +43,6 @@ static TaskHandle_t s_input_task;
 static volatile bool s_input_ready;
 static launcher_nav_t s_nav;
 static launcher_keymap_t s_keymap;
-
-static int64_t now_ms(void) {
-    return esp_timer_get_time() / 1000;
-}
 
 static launcher_key_t to_key(bsp_btn_t btn) {
     switch (btn) {
@@ -83,14 +79,18 @@ static void play_step_sound(launcher_step_t step) {
     if (snd != LAUNCHER_SND_NONE) sfx_play(MAP[snd]);
 }
 
-// 按键停下 1 s 后把有变化的累计功德写进 NVS：连敲时不反复写 flash，最多丢最后一串。
+// 按键停下 1 s 后把有变化的累计功德和设置写进 NVS：连按时不反复写 flash，最多丢最后一串。
 static void save_dirty(void) {
-    uint32_t total = 0;
-    bool dirty = false;
+    uint32_t total = 0, bright = 0, volume = 0;
     if (!bsp_lvgl_lock(LVGL_LOCK_MS)) return;
-    dirty = app_fish_take_dirty(&total);
+    const bool fish = app_fish_take_dirty(&total);
+    const bool settings = app_settings_take_dirty(&bright, &volume);
     bsp_lvgl_unlock();
-    if (dirty) app_store_set_u32(KEY_FISH_TOTAL, total);
+    if (fish) app_store_set_u32(KEY_FISH_TOTAL, total);
+    if (settings) {
+        app_store_set_u32(KEY_BRIGHT, bright);
+        app_store_set_u32(KEY_VOLUME, volume);
+    }
 }
 
 // 长按返回：应用页里还有下一层（如日历详情）时先回那一层。
@@ -105,20 +105,18 @@ static void input_task(void *arg) {
     (void)arg;
     input_event_t input;
     for (;;) {
-        if (xQueueReceive(s_input_queue, &input, pdMS_TO_TICKS(IDLE_POLL_MS)) == pdTRUE) {
+        if (xQueueReceive(s_input_queue, &input, pdMS_TO_TICKS(SAVE_AFTER_MS)) == pdTRUE) {
             const bool instant = launcher_ui_instant_ok(&s_nav);
             const launcher_input_t in =
                 launcher_keymap_feed(&s_keymap, to_key(input.btn), to_key_ev(input.event), instant);
             if (in == LAUNCHER_IN_BACK && page_back()) {
-                s_nav.last_input_ms = now_ms();
                 sfx_play(SFX_BACK);
                 continue;
             }
-            const launcher_step_t step = launcher_nav_input(&s_nav, in, now_ms());
+            const launcher_step_t step = launcher_nav_input(&s_nav, in);
             play_step_sound(step);
             apply(step);
         } else {
-            apply(launcher_nav_idle(&s_nav, now_ms(), IDLE_HOME_MS));
             save_dirty();
         }
     }
@@ -189,18 +187,18 @@ void app_main(void) {
                  BSP_LCD_MOSI, BSP_LCD_SCLK, BSP_LCD_CS, BSP_LCD_DC, BSP_LCD_BL);
         return;
     }
-    bsp_display_backlight(100);
+    // 没有存储不影响使用：累计功德和设置只在本次开机内有效。先读设置再开背光，免得开机先闪一下最亮。
+    const bool store_ok = app_store_init();
+    app_settings_restore(app_store_get_u32(KEY_BRIGHT, UINT32_MAX), app_store_get_u32(KEY_VOLUME, UINT32_MAX));
 
     const bool battery_ok = bsp_battery_init() == ESP_OK;
     if (!battery_ok) ESP_LOGW(TAG, "电量计不可用,右上角显示灰色电池框");
 
-    // 没有声音、没有存储都不影响使用：分别静音运行 / 累计功德只在本次开机内有效。
-    (void)sfx_init();
-    const bool store_ok = app_store_init();
+    (void)sfx_init();   // 没有声音不影响使用：静音运行
     app_fish_restore(app_store_get_u32(KEY_FISH_TOTAL, 0));
     net_init();   // 有已保存的 Wi-Fi 就在后台连；联网失败不影响离线应用
 
-    launcher_nav_init(&s_nav, LAUNCHER_APP_COUNT, now_ms());
+    launcher_nav_init(&s_nav, LAUNCHER_APP_COUNT);
     if (!bsp_lvgl_lock(LVGL_LOCK_MS)) {
         ESP_LOGE(TAG, "LVGL 锁超时,无法创建界面");
         return;

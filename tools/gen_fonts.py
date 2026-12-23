@@ -33,7 +33,8 @@ BIN_SYMBOL = "_binary_app_fonts_cjk_bin_start"   # name EMBED_FILES gives the bl
 SIZES = [9, 10, 11, 12, 13, 14, 16, 17, 18, 22]
 FULL = {12, 13, 14, 17}
 SOURCES = ["main/app_net.c", "main/net_logic.c", "main/app_token.c", "main/token_logic.c",
-           "main/app_weather.c", "main/app_remind.c", "main/app_cal.c", "main/info_logic.c"]
+           "main/app_weather.c", "main/app_remind.c", "main/app_cal.c", "main/info_logic.c",
+           "main/app_settings.c"]
 EXTRA = "…·°≈▲▼「」"
 RANGE_START = 0x20
 BITMAP_LIMIT = 1 << 20   # lv_font_fmt_txt_glyph_dsc_t.bitmap_index is 20 bits

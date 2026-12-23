@@ -42,6 +42,7 @@ static const app_page_t *const s_pages[LAUNCHER_APP_COUNT] = {
     [LAUNCHER_APP_WEATHER] = &app_weather_page,
     [LAUNCHER_APP_REMIND] = &app_remind_page,
     [LAUNCHER_APP_CAL] = &app_cal_page,
+    [LAUNCHER_APP_SETTINGS] = &app_settings_page,
 };
 static lv_obj_t *s_page_screens[LAUNCHER_APP_COUNT];
 static const app_page_t *s_active_page;

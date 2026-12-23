@@ -3,12 +3,12 @@
 // 屏幕：首页（头像 + 二维码）→ 应用列表 → 应用页。
 // 按键：
 //   首页   ▼ / 确定        进入列表（选中第一个）
-//   列表   ▲ / ▼           移动选中；在第一个再按 ▲ 回首页
-//          确定            进入应用；长按 ▲ 回首页
+//   列表   ▲ / ▼           移动选中（到头就停）
+//          确定            进入应用；长按 ▲ 回首页（锁屏）
 //   应用页 长按 ▲          回列表（应用里有下一层时先回上一层，见 app_page_t.back）；
 //                          其余按键交给应用自己处理（LAUNCHER_FX_APP）
 //   长按确定暂不绑定任何功能（2026-12-11 Paul：只保留长按 ▲ 返回，长按确定留给以后的功能）
-//   任意非首页空闲超时     回首页
+//   没有空闲超时：停在哪一页就一直是哪一页，只有在列表长按 ▲ 才回首页（2026-12-24 Paul：放桌上看）
 #pragma once
 
 #include <stdbool.h>
@@ -45,16 +45,13 @@ typedef struct {
     launcher_screen_t screen;
     int selected;
     int count;
-    int64_t last_input_ms;
 } launcher_nav_t;
 
-void launcher_nav_init(launcher_nav_t *nav, int count, int64_t now_ms);
-launcher_step_t launcher_nav_input(launcher_nav_t *nav, launcher_input_t in, int64_t now_ms);
-// 非首页空闲 >= idle_ms 时回首页并返回 GO；否则返回 NONE。
-launcher_step_t launcher_nav_idle(launcher_nav_t *nav, int64_t now_ms, int64_t idle_ms);
+void launcher_nav_init(launcher_nav_t *nav, int count);
+launcher_step_t launcher_nav_input(launcher_nav_t *nav, launcher_input_t in);
 
 // 按键导航这一步该响的音效（同模拟页）：列表移动 / 首页进列表 = MOVE，进应用 = OK，
-// 返回 = BACK。应用页内的按键由应用自己发声；空闲自动回首页不经过这里，不响。
+// 返回 = BACK。应用页内的按键由应用自己发声。
 typedef enum {
     LAUNCHER_SND_NONE = 0,
     LAUNCHER_SND_MOVE,

@@ -1,11 +1,10 @@
 // main/launcher_nav.c —— 见 launcher_nav.h。
 #include "launcher_nav.h"
 
-void launcher_nav_init(launcher_nav_t *nav, int count, int64_t now_ms) {
+void launcher_nav_init(launcher_nav_t *nav, int count) {
     nav->screen = LAUNCHER_HOME;
     nav->selected = 0;
     nav->count = count;
-    nav->last_input_ms = now_ms;
 }
 
 static launcher_step_t go(launcher_nav_t *nav, launcher_screen_t to) {
@@ -14,10 +13,9 @@ static launcher_step_t go(launcher_nav_t *nav, launcher_screen_t to) {
     return step;
 }
 
-launcher_step_t launcher_nav_input(launcher_nav_t *nav, launcher_input_t in, int64_t now_ms) {
+launcher_step_t launcher_nav_input(launcher_nav_t *nav, launcher_input_t in) {
     const launcher_step_t none = { .effect = LAUNCHER_FX_NONE, .from = nav->screen };
     if (in == LAUNCHER_IN_NONE) return none;
-    nav->last_input_ms = now_ms;
 
     switch (nav->screen) {
     case LAUNCHER_HOME:
@@ -29,8 +27,7 @@ launcher_step_t launcher_nav_input(launcher_nav_t *nav, launcher_input_t in, int
     case LAUNCHER_LIST:
         if (in == LAUNCHER_IN_BACK) return go(nav, LAUNCHER_HOME);
         if (in == LAUNCHER_IN_OK) return go(nav, LAUNCHER_APP);
-        if (in == LAUNCHER_IN_UP) {
-            if (nav->selected == 0) return go(nav, LAUNCHER_HOME);
+        if (in == LAUNCHER_IN_UP && nav->selected > 0) {
             nav->selected--;
             return (launcher_step_t){ .effect = LAUNCHER_FX_SELECT, .from = nav->screen };
         }
@@ -44,14 +41,6 @@ launcher_step_t launcher_nav_input(launcher_nav_t *nav, launcher_input_t in, int
         return (launcher_step_t){ .effect = LAUNCHER_FX_APP, .from = nav->screen, .input = in };
     }
     return none;
-}
-
-launcher_step_t launcher_nav_idle(launcher_nav_t *nav, int64_t now_ms, int64_t idle_ms) {
-    if (nav->screen != LAUNCHER_HOME && now_ms - nav->last_input_ms >= idle_ms) {
-        nav->last_input_ms = now_ms;
-        return go(nav, LAUNCHER_HOME);
-    }
-    return (launcher_step_t){ .effect = LAUNCHER_FX_NONE, .from = nav->screen };
 }
 
 int launcher_list_scroll(int selected, int count, int row_h, int list_top, int screen_h) {

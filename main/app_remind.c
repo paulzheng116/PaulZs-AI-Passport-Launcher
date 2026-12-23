@@ -12,6 +12,7 @@
 
 #define TICK_MS      200
 #define STALE_MS     (30 * 1000)   // 进页面时数据超过 30 秒就自动刷新
+#define AUTO_MS      (3 * 60 * 1000)   // 页面一直开着时多久自动更新一次
 #define LIST_TOP     60            // 模拟页 clip 顶边 top - 2
 #define LIST_H       210
 #define ROW_H        42
@@ -164,6 +165,7 @@ static void tick(lv_timer_t *t) {
 
     if (!has && st == BRIDGE_IDLE && net_status().wifi == NET_WIFI_CONNECTED) net_fetch(NET_RES_REMIND);
     s_last_state = st;
+    net_auto_refresh(NET_RES_REMIND, st, has, fetched, AUTO_MS);
 
     bool ok, restore = false;
     const uint32_t seq = net_remind_sync(&ok);
