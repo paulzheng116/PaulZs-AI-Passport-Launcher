@@ -1,23 +1,23 @@
 #!/usr/bin/env python3
-"""AI Passport 的 Mac 小服务：在局域网里给设备提供 Token 用量、天气、提醒事项和日历。
+"""桌面小设备的 Mac 小服务：在局域网里提供 Token 用量、天气、提醒事项和日历。
 
-只用 Python 标准库。在和设备连同一个 Wi-Fi 的 Mac 上运行：
+只用 Python 标准库，加上同目录的 passport_eventkit.swift 就能单独运行。在和设备连同一个 Wi-Fi 的 Mac 上运行：
 
     python3 tools/passport_bridge.py --city 深圳
 
 它做两件事：
   * 每 3 秒往局域网广播一条 {"svc": "passport-bridge", "v": 1, "port": 47822}（UDP 47821），
-    设备据此找到 Mac 的地址，不用手填 IP；
+    设备据此找到 Mac 的地址，不用手填 IP；收不到广播的设备用 --notify MAC@IP 单独再发一份；
   * 在 47822 端口提供 HTTP 接口，设备按「确定」刷新时来拉：
       GET  /v1/token        Token 用量（格式见 token_payload()）
       GET  /v1/weather      天气（格式见 Weather.payload()）
       GET  /v1/remind       今天的提醒事项
       POST /v1/remind/done  {"id", "done"}：把一条提醒标成完成 / 未完成，写回「提醒事项」
       GET  /v1/cal          今天的日程（不含全天日程）
-      GET  /v1/cal?from=<epoch>&days=N   从 from（当天 0 点）起 N 天的日程，含全天日程（Paper S3 用）
-      GET  /v1/remind?days=N             今天起 N 天内到期的提醒，带 ts / tm（Paper S3 用）
-      GET  /v1/weather?hours=H&days=D    更多小时 / 天，带风、降水概率、日出日落（Paper S3 用）
-      GET  /v1/weread       微信读书：本周阅读时长、在读的书和进度、每天一条划线（Paper S3 用）
+      GET  /v1/cal?from=<epoch>&days=N   从 from（当天 0 点）起 N 天的日程，含全天日程
+      GET  /v1/remind?days=N             今天起 N 天内到期的提醒，带 ts / tm
+      GET  /v1/weather?hours=H&days=D    更多小时 / 天，带风、降水概率、日出日落
+      GET  /v1/weread       微信读书：本周阅读时长、在读的书和进度、每天一条划线
       GET  /v1/health       {"ok": true}
   缺设置或权限时接口回 {"v": 1, "error": "no_location" | "denied" | "no_tools"}，设备据此提示。
 
@@ -47,13 +47,17 @@ Token 用量从本机日志汇总，只统计数字，不读、不发送对话�
 设备拿到的是书名、进度、阅读时长和一条划线，不含正文。
 
 接口没有鉴权，只适合在自己家 / 自己的局域网里用。
+
+一台 Mac 只用开一份：有好几块设备时，它们可以共用同一份。
 """
 import argparse
 import datetime as dt
 import hashlib
+import ipaddress
 import json
 import math
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -66,9 +70,10 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-BEACON_PORT = 47821        # 与 main/net.c 的 BEACON_PORT 一致
+BEACON_PORT = 47821        # 与固件里的 BEACON_PORT 一致
 HTTP_PORT = 47822  # 避开模拟页服务的 8765
 BEACON_EVERY_S = 3
+ARP_EVERY_S = 30           # --notify 的设备多久按 MAC 重查一次 IP
 WINDOW_S = 5 * 3600
 CACHE_S = 10               # 两次请求间隔很短时直接用上次的结果
 DEFAULT_PRICING = Path.home() / ".config" / "passport-bridge" / "pricing.json"
@@ -76,8 +81,8 @@ DEFAULT_WEREAD_KEY = Path.home() / ".config" / "passport-bridge" / "weread_key"
 WEATHER_CACHE_S = 600      # 天气 10 分钟拉一次
 REMIND_CACHE_S = 15
 CAL_CACHE_S = 60
-REMIND_MAX, CAL_MAX = 20, 12          # 与 main/info_logic.h 的 REMIND_MAX / CAL_MAX 一致
-REMIND_RANGE_MAX, CAL_RANGE_MAX = 40, 120   # 带参数的多天版本（Paper S3 屏幕大，多给一些）
+REMIND_MAX, CAL_MAX = 20, 12          # 小屏幕设备只要今天的，最多这么多条
+REMIND_RANGE_MAX, CAL_RANGE_MAX = 40, 120   # 带参数的多天版本（给大屏幕设备，多给一些）
 WEREAD_CACHE_S = 600       # 微信读书 10 分钟拉一次
 WEREAD_GATEWAY = "https://i.weread.qq.com/api/agent/gateway"
 WEREAD_SKILL_VERSION = "1.0.6"   # 官方 skill 的版本（github.com/Tencent/WeChatReading）
@@ -90,8 +95,8 @@ EVENTKIT_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.passport-bridge.eventkit</string>
 <key>CFBundleName</key><string>passport_eventkit</string>
-<key>NSRemindersFullAccessUsageDescription</key><string>AI Passport 显示今天的提醒事项</string>
-<key>NSCalendarsFullAccessUsageDescription</key><string>AI Passport 显示今天的日程</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>在桌面设备上显示今天的提醒事项</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>在桌面设备上显示今天的日程</string>
 </dict></plist>
 """
 
@@ -319,7 +324,7 @@ class Weather:
         self.city = city or ""
         self.coords = (lat, lon) if lat is not None and lon is not None else None
         self.cache = Cached(WEATHER_CACHE_S, self._fetch)
-        self.ext = {}   # (hours, days) -> Cached：Paper S3 用的加长版
+        self.ext = {}   # (hours, days) -> Cached：带参数的加长版
         self.ext_lock = threading.Lock()
 
     def _locate(self):
@@ -703,14 +708,14 @@ def make_handler(usage, weather, eventkit, weread):
         def do_GET(self):  # noqa: N802
             url = urllib.parse.urlsplit(self.path)
             q = urllib.parse.parse_qs(url.query)
-            if url.query and url.path == "/v1/weather":   # Paper S3 的加长版天气
+            if url.query and url.path == "/v1/weather":   # 带参数的加长版天气
                 try:
                     hours = min(max(int(q.get("hours", ["12"])[0]), 1), 24)
                     days = min(max(int(q.get("days", ["7"])[0]), 1), 7)
                 except ValueError:
                     return self._json(400, {"error": "bad request"})
                 return self._safe(lambda: weather.payload_ext(hours, days))
-            if url.query and url.path in ("/v1/cal", "/v1/remind"):   # Paper S3 的多天版本
+            if url.query and url.path in ("/v1/cal", "/v1/remind"):   # 带参数的多天版本
                 try:
                     days = min(max(int(q.get("days", ["1"])[0]), 1), 31)
                     if url.path == "/v1/cal":
@@ -762,15 +767,59 @@ def make_handler(usage, weather, eventkit, weread):
     return Handler
 
 
-def beacon(port, beacon_port, stop):
+def norm_mac(mac):
+    """统一成 aa:bb:…（arp 会省掉每段开头的 0）；不是 MAC 就抛 ValueError。"""
+    parts = [int(p, 16) for p in mac.split(":")]
+    if len(parts) != 6 or not all(0 <= p <= 255 for p in parts):
+        raise ValueError(mac)
+    return ":".join(f"{p:02x}" for p in parts)
+
+
+def notify_target(text):
+    """--notify 的参数：MAC 或 MAC@IP。"""
+    mac, _, ip = text.partition("@")
+    try:
+        return norm_mac(mac), str(ipaddress.IPv4Address(ip)) if ip else None
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"要写成 MAC 或 MAC@IP：{text}") from None
+
+
+def arp_table():
+    """{MAC: {IP, …}}，来自系统的 ARP 表；查不到就是空的。"""
+    try:
+        out = subprocess.run(["/usr/sbin/arp", "-an"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    table = {}
+    for ip, mac in re.findall(r"\(([\d.]+)\) at ([0-9a-f:]+) ", out):
+        try:
+            table.setdefault(norm_mac(mac), set()).add(ip)
+        except ValueError:
+            pass
+    return table
+
+
+def beacon(port, beacon_port, stop, notify=()):
     msg = json.dumps({"svc": "passport-bridge", "v": 1, "port": port}).encode()
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    ips = {mac: {ip} if ip else set() for mac, ip in notify}   # 查到之前先用给定的 IP
+    next_arp = 0.0
     while not stop.is_set():
         try:
             s.sendto(msg, ("255.255.255.255", beacon_port))
         except OSError as e:
             print(f"广播失败（没联网？）: {e}", file=sys.stderr)
+        if ips and time.monotonic() >= next_arp:
+            next_arp = time.monotonic() + ARP_EVERY_S
+            table = arp_table()
+            for mac in ips:   # 设备不在线时查不到，继续用上次的 IP
+                ips[mac] = table.get(mac) or ips[mac]
+        for ip in set().union(*ips.values()):
+            try:
+                s.sendto(msg, (ip, beacon_port))
+            except OSError:   # 设备关机了，下一轮再试
+                pass
         stop.wait(BEACON_EVERY_S)
 
 
@@ -780,6 +829,8 @@ def main():
     ap.add_argument("--bind", default="0.0.0.0")
     ap.add_argument("--beacon-port", type=int, default=BEACON_PORT)
     ap.add_argument("--no-beacon", action="store_true", help="不广播（只在本机测试接口时用）")
+    ap.add_argument("--notify", type=notify_target, action="append", default=[], metavar="MAC[@IP]",
+                    help="这台设备收不到广播，单独再发一份（可多次给）；IP 是还没在 ARP 表里查到时先试的地址")
     ap.add_argument("--pricing", type=Path, default=DEFAULT_PRICING)
     ap.add_argument("--once", action="store_true", help="打印一次 /v1/token 的结果就退出")
     ap.add_argument("--city", help="天气用的城市，如 深圳 或「深圳 · 南山」（显示在设备上）")
@@ -790,6 +841,12 @@ def main():
     args = ap.parse_args()
     if (args.lat is None) != (args.lon is None):
         ap.error("--lat 和 --lon 要一起给")
+
+    if not args.once:   # 早点查，省得读完日志才发现端口被占
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            if probe.connect_ex(("127.0.0.1", args.port)) == 0:
+                sys.exit(f"端口 {args.port} 已经有程序在用。小服务一台 Mac 开一份就够，设备可以共用；"
+                         "真要再开一份，用 --port 换个端口。")
 
     pricing = json.loads(args.pricing.read_text()) if args.pricing.is_file() else {}
     home = Path.home()
@@ -824,7 +881,7 @@ def main():
 
     stop = threading.Event()
     if not args.no_beacon:
-        threading.Thread(target=beacon, args=(args.port, args.beacon_port, stop), daemon=True).start()
+        threading.Thread(target=beacon, args=(args.port, args.beacon_port, stop, args.notify), daemon=True).start()
     server = ThreadingHTTPServer((args.bind, args.port), make_handler(usage, weather, eventkit, weread))
     print(f"Mac 小服务已启动：http://{socket.gethostname()}:{args.port}/v1/"
           f"{'' if args.no_beacon else f'，每 {BEACON_EVERY_S} 秒在 UDP {args.beacon_port} 广播'}。Ctrl+C 退出。", flush=True)

@@ -14,7 +14,9 @@
 
 ## Mac 数据服务
 
-在同一可信 Wi-Fi 内运行 `python3 tools/passport_bridge.py --city 深圳`，城市可替换。日历和提醒事项需要 macOS 授权。服务也供 [Paper S3](https://github.com/paulzheng116/PaulZs-PaperS3) 和 [Mosaico](https://github.com/paulzheng116/PaulZs-Mosaico) 使用。
+在同一可信 Wi-Fi 内运行 `python3 tools/passport_bridge.py --city 深圳`，城市可替换。日历和提醒事项需要 macOS 授权。设备收不到局域网广播时，加 `--notify 设备MAC@设备IP`。
+
+可选：装了 [Hardware Hub](https://github.com/paulzheng116/PaulZs-Hardware-Hub) 的话，把 `tools/hardware-hub/passport.json` 复制到 `~/.config/hardware-hub/`，填上板子的 MAC，就能在菜单栏看状态。
 
 **隐私提醒** 局域网 HTTP 接口可以读取个人数据和修改提醒事项。不要在公共网络运行或将端口转发到公网。详见[服务说明](tools/passport_bridge.py)。
 
